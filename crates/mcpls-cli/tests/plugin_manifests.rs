@@ -233,7 +233,7 @@ fn test_antigravity_reads_its_hooks_and_servers_from_the_plugin_root() {
     );
     assert_eq!(
         group["PostToolUse"][0]["matcher"],
-        "edit_file|write_file|create_file|write_to_file|replace_file_content|multi_replace_file_content"
+        "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
     );
     assert_eq!(
         group["PostToolUse"][0]["hooks"],

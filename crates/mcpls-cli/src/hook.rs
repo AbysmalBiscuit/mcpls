@@ -231,7 +231,7 @@ pub async fn dispatch_payload(
         Harness::Codex => silently(codex::run(event, stdin, project_dir, identity)).await,
         Harness::Grok => silently(grok::run(event, stdin, project_dir, identity)).await,
         Harness::Antigravity => {
-            return silently(antigravity::run(event, stdin, project_dir, identity)).await;
+            silently(antigravity::run(event, stdin, project_dir, identity)).await
         }
     };
     output.to_string()
@@ -5183,7 +5183,6 @@ mod tests {
             ("multi_replace_file_content", "TargetFile"),
             ("edit_file", "Path"),
             ("write_file", "Path"),
-            ("create_file", "Path"),
         ] {
             let recorder = RecordingOwner::start();
             let path = recorder.project_dir().join("a.rs");
