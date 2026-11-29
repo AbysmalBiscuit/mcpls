@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "mcpls",
   "displayName": "mcpls",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Language server intelligence and push diagnostics through mcpls",
   "author": {
     "name": "Lev Velykoivanenko"

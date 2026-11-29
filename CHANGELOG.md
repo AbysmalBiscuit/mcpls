@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6](https://github.com/AbysmalBiscuit/mcpls/compare/v0.4.5...v0.4.6) (2026-11-29)
+
+
+### Features
+
+* **plugin:** support the Antigravity CLI ([#104](https://github.com/AbysmalBiscuit/mcpls/issues/104)) ([6589b5d](https://github.com/AbysmalBiscuit/mcpls/commit/6589b5d35792552303e60c938692c6a7717333f6))
+
 ## [0.4.5](https://github.com/AbysmalBiscuit/mcpls/compare/v0.4.4...v0.4.5) (2026-11-20)
 
 
