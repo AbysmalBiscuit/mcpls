@@ -3,9 +3,10 @@
 //! A hook registration spawns `mcpls hook <event> --harness <name>`, writes
 //! one JSON payload to its stdin, and reads one JSON payload back from its
 //! stdout. The spelling is devkit's, so one manifest reads the same for both
-//! tools. Claude Code, Codex and Grok send different payload shapes, so
+//! tools. Claude Code, Codex, Grok and Antigravity send different payload shapes, so
 //! `--harness` picks which dispatcher reads it.
 
+mod antigravity;
 mod codex;
 mod grok;
 
@@ -47,6 +48,8 @@ pub enum Harness {
     Codex,
     /// Grok, which names the project in every payload's `cwd`.
     Grok,
+    /// Antigravity, which names the project in each payload's `workspacePaths`.
+    Antigravity,
 }
 
 /// The hook events mcpls answers, one verb per harness event.
@@ -64,6 +67,8 @@ pub enum HookEvent {
     PostToolBatch,
     /// The user submitted a prompt
     UserPromptSubmit,
+    /// The agent is about to call the model
+    PreInvocation,
     /// The session ended
     SessionEnd,
 }
@@ -88,6 +93,7 @@ impl HookEvent {
             Self::PostToolUse => "PostToolUse",
             Self::PostToolBatch => "PostToolBatch",
             Self::UserPromptSubmit => "UserPromptSubmit",
+            Self::PreInvocation => "PreInvocation",
             Self::SessionEnd => "SessionEnd",
         }
     }
@@ -104,6 +110,9 @@ pub fn project_dir(harness: Harness, stdin: &str) -> PathBuf {
         Harness::Grok => Payload::<pabal::Grok>::parse(stdin)
             .ok()
             .and_then(|payload| payload.cwd().map(Path::to_path_buf)),
+        Harness::Antigravity => serde_json::from_str::<serde_json::Value>(stdin)
+            .ok()
+            .and_then(|payload| payload["workspacePaths"][0].as_str().map(PathBuf::from)),
     };
     named.unwrap_or_else(|| PathBuf::from("."))
 }
@@ -221,6 +230,9 @@ pub async fn dispatch_payload(
         Harness::ClaudeCode => silently(run(event, stdin, project_dir, identity)).await,
         Harness::Codex => silently(codex::run(event, stdin, project_dir, identity)).await,
         Harness::Grok => silently(grok::run(event, stdin, project_dir, identity)).await,
+        Harness::Antigravity => {
+            silently(antigravity::run(event, stdin, project_dir, identity)).await
+        }
     };
     output.to_string()
 }
@@ -5130,6 +5142,145 @@ mod tests {
             project_dir(Harness::Codex, "not json"),
             PathBuf::from("."),
             "an unreadable payload falls back the way a missing CLAUDE_PROJECT_DIR does"
+        );
+    }
+
+    /// An Antigravity payload as Antigravity sends it: camelCase keys, the
+    /// workspace in `workspacePaths`, and no `cwd`.
+    fn antigravity_payload(workspace: &Path, fields: &serde_json::Value) -> String {
+        let mut payload = json!({
+            "conversationId": "c1", "workspacePaths": [workspace],
+            "modelName": "gemini-3.8-flash-low", "transcriptPath": "/tmp/transcript.jsonl"
+        });
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        payload.to_string()
+    }
+
+    async fn dispatch_antigravity(
+        event: HookEvent,
+        stdin: &str,
+        recorder: &RecordingOwner,
+    ) -> String {
+        super::dispatch_payload(
+            Harness::Antigravity,
+            event,
+            stdin,
+            recorder.project_dir(),
+            Some(&recorder.identity),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn test_antigravity_post_tool_use_reports_the_written_file_and_leaves_its_diagnostics_pending()
+     {
+        for (tool, key) in [
+            ("write_to_file", "TargetFile"),
+            ("replace_file_content", "TargetFile"),
+            ("multi_replace_file_content", "TargetFile"),
+            ("edit_file", "Path"),
+            ("write_file", "Path"),
+        ] {
+            let recorder = RecordingOwner::start();
+            let path = recorder.project_dir().join("a.rs");
+            let stdin = antigravity_payload(
+                recorder.project_dir(),
+                &json!({
+                    "stepIdx": 2, "error": "",
+                    "toolCall": {"name": tool, "args": {(key): path}}
+                }),
+            );
+            let out = dispatch_antigravity(HookEvent::PostToolUse, &stdin, &recorder).await;
+
+            assert_eq!(out, "", "Antigravity reads no context from PostToolUse");
+            assert_eq!(
+                recorder.requests(),
+                vec![Request::Changed {
+                    attributed: true,
+                    agent: HookAgent {
+                        agent_id: None,
+                        host: HookHost::Codex,
+                    },
+                    session: "c1".into(),
+                    paths: vec![path.clone()],
+                    event: ChangeEvent::Change,
+                }],
+                "{tool}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_antigravity_failed_write_reports_nothing() {
+        let recorder = RecordingOwner::start();
+        let path = recorder.project_dir().join("a.rs");
+        let stdin = antigravity_payload(
+            recorder.project_dir(),
+            &json!({
+                "stepIdx": 2, "error": "permission denied",
+                "toolCall": {"name": "write_to_file", "args": {"TargetFile": path}}
+            }),
+        );
+        let out = dispatch_antigravity(HookEvent::PostToolUse, &stdin, &recorder).await;
+
+        assert_eq!(out, "", "a write that failed changed no file");
+        assert_eq!(
+            recorder.requests(),
+            Vec::<Request>::new(),
+            "a write that failed changed no file"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_antigravity_pre_invocation_injects_the_flushed_diagnostics() {
+        let recorder = RecordingOwner::start();
+        let stdin = antigravity_payload(
+            recorder.project_dir(),
+            &json!({"invocationNum": 1, "initialNumSteps": 1}),
+        );
+        let out = dispatch_antigravity(HookEvent::PreInvocation, &stdin, &recorder).await;
+
+        assert_eq!(
+            out,
+            json!({"injectSteps": [{"systemMessage": {"systemMessage": DEFAULT_FLUSH_TEXT}}]})
+                .to_string()
+        );
+        assert!(
+            recorder
+                .requests()
+                .iter()
+                .any(|r| matches!(r, Request::Flush { session, .. } if session == "c1")),
+            "the flush names the conversation"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_antigravity_pre_invocation_with_nothing_to_report_answers_nothing() {
+        let recorder = RecordingOwner::start_with_flush(None);
+        let stdin = antigravity_payload(
+            recorder.project_dir(),
+            &json!({"invocationNum": 1, "initialNumSteps": 1}),
+        );
+        let out = dispatch_antigravity(HookEvent::PreInvocation, &stdin, &recorder).await;
+
+        assert_eq!(out, "");
+    }
+
+    #[test]
+    fn test_antigravity_project_dir_is_the_first_workspace_path() {
+        assert_eq!(
+            project_dir(
+                Harness::Antigravity,
+                &antigravity_payload(Path::new("/work/project"), &json!({}))
+            ),
+            PathBuf::from("/work/project")
+        );
+        assert_eq!(
+            project_dir(Harness::Antigravity, "not json"),
+            PathBuf::from(".")
         );
     }
 }

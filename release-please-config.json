@@ -15,6 +15,7 @@
         { "type": "json", "path": "plugin/.claude-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "plugin/.codex-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": "plugin/.grok-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "plugin/.antigravity-plugin/plugin.json", "jsonpath": "$.version" },
         { "type": "json", "path": ".claude-plugin/marketplace.json", "jsonpath": "$.plugins[0].version" }
       ]
     }

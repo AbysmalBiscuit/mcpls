@@ -1,0 +1,16 @@
+{
+  "mcpls": {
+    "SessionStart": [
+      { "command": "./hooks/run-hook.cmd bootstrap-binaries antigravity", "timeout": 300 }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [{ "command": "mcpls hook post-tool-use --harness antigravity" }]
+      }
+    ],
+    "PreInvocation": [
+      { "command": "mcpls hook pre-invocation --harness antigravity" }
+    ]
+  }
+}

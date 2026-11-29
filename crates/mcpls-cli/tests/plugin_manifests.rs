@@ -53,6 +53,10 @@ fn test_every_manifest_pins_the_workspace_version() {
             json("plugin/.grok-plugin/plugin.json")["version"].clone(),
         ),
         (
+            "plugin/.antigravity-plugin/plugin.json",
+            json("plugin/.antigravity-plugin/plugin.json")["version"].clone(),
+        ),
+        (
             ".claude-plugin/marketplace.json",
             json(".claude-plugin/marketplace.json")["plugins"][0]["version"].clone(),
         ),
@@ -191,6 +195,53 @@ fn test_grok_reads_its_own_hook_file() {
             .to_string()
             .contains("${"),
         "Grok runs Windows hooks through PowerShell, where a quoted path needs the call operator"
+    );
+}
+
+/// Antigravity reads `hooks.json` and `mcp_config.json` only from the plugin
+/// root, and runs each plugin hook from that root.
+#[test]
+fn test_antigravity_reads_its_hooks_and_servers_from_the_plugin_root() {
+    assert_eq!(
+        json("plugin/mcp_config.json")["mcpServers"]["mcpls"],
+        serde_json::json!({ "command": "mcpls" })
+    );
+
+    let hooks = json("plugin/hooks.json");
+    let roots: Vec<&str> = hooks
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(roots, ["mcpls"]);
+
+    let group = &hooks["mcpls"];
+    let mut events: Vec<&str> = group
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    events.sort_unstable();
+    assert_eq!(events, ["PostToolUse", "PreInvocation", "SessionStart"]);
+
+    assert_eq!(
+        group["SessionStart"],
+        serde_json::json!([{ "command": "./hooks/run-hook.cmd bootstrap-binaries antigravity", "timeout": 300 }]),
+        "the bootstrap runs from the plugin root, which is the hook's working directory"
+    );
+    assert_eq!(
+        group["PostToolUse"][0]["matcher"],
+        "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
+    );
+    assert_eq!(
+        group["PostToolUse"][0]["hooks"],
+        serde_json::json!([{ "command": "mcpls hook post-tool-use --harness antigravity" }])
+    );
+    assert_eq!(
+        group["PreInvocation"],
+        serde_json::json!([{ "command": format!("mcpls hook {} --harness antigravity", kebab("PreInvocation")) }])
     );
 }
 
