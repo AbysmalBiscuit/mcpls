@@ -2,7 +2,7 @@
 # SessionStart hook: ensure the mcpls this plugin drives is on PATH and matches
 # the plugin's version, installing it from the matching GitHub release.
 #
-# Usage: bootstrap-binaries <claude-code|codex|grok>
+# Usage: bootstrap-binaries <claude-code|codex|grok|antigravity>
 #
 # The MCP server and every other hook run `mcpls` from PATH, and a plugin
 # install cannot place it there, so this runs at session start instead.
@@ -11,6 +11,7 @@
 # and Codex read a SessionStart hook's stdout, so installer output goes to
 # stderr and stdout carries at most one context object telling the agent
 # when the binary does not match the plugin. Grok ignores that stdout.
+# Antigravity reads the note from an injectSteps system message.
 
 set -uo pipefail
 
@@ -23,7 +24,7 @@ MANIFEST="${PLUGIN_ROOT}/.claude-plugin/plugin.json"
 
 # Installs are serialised per harness, so the lock is named after it.
 case "${1:-}" in
-    claude-code | codex | grok) harness="$1" ;;
+    claude-code | codex | grok | antigravity) harness="$1" ;;
     *) harness=unknown ;;
 esac
 
@@ -41,7 +42,11 @@ finish() {
             printf -v escaped '\\u%04x' "$code"
             note="${note//"$char"/"$escaped"}"
         done
-        printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"mcpls plugin: %s"}}\n' "$note"
+        if [ "$harness" = antigravity ]; then
+            printf '{"injectSteps":[{"systemMessage":{"systemMessage":"mcpls plugin: %s"}}]}\n' "$note"
+        else
+            printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"mcpls plugin: %s"}}\n' "$note"
+        fi
     fi
     exit 0
 }

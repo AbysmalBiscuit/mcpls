@@ -1,0 +1,19 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "mcpls",
+  "displayName": "mcpls",
+  "version": "0.4.5",
+  "description": "Language server intelligence and push diagnostics through mcpls",
+  "author": {
+    "name": "Lev Velykoivanenko"
+  },
+  "homepage": "https://github.com/AbysmalBiscuit/mcpls",
+  "repository": "https://github.com/AbysmalBiscuit/mcpls",
+  "license": "MIT OR Apache-2.0",
+  "keywords": [
+    "mcp",
+    "lsp",
+    "language-server",
+    "diagnostics"
+  ]
+}

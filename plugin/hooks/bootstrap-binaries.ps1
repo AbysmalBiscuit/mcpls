@@ -1,7 +1,7 @@
 # SessionStart hook: ensure the mcpls this plugin drives is on PATH and matches
 # the plugin's version, installing it from the matching GitHub release.
 #
-# Usage: bootstrap-binaries.ps1 <claude-code|codex|grok>
+# Usage: bootstrap-binaries.ps1 <claude-code|codex|grok|antigravity>
 #
 # PowerShell twin of `bootstrap-binaries`, for Windows hosts with no bash.
 # Both resolve the same state paths and locks, so a machine that later gains
@@ -11,6 +11,7 @@
 # and Codex read a SessionStart hook's stdout, so installer output goes to
 # stderr and stdout carries at most one context object telling the agent
 # when the binary does not match the plugin. Grok ignores that stdout.
+# Antigravity reads the note from an injectSteps system message.
 
 $ErrorActionPreference = 'Continue'
 
@@ -22,15 +23,19 @@ $manifest = Join-Path $pluginRoot '.claude-plugin/plugin.json'
 
 # Installs are serialised per harness, so the lock is named after it.
 $harness = 'unknown'
-if ($args.Count -gt 0 -and $args[0] -in @('claude-code', 'codex', 'grok')) { $harness = $args[0] }
+if ($args.Count -gt 0 -and $args[0] -in @('claude-code', 'codex', 'grok', 'antigravity')) { $harness = $args[0] }
 
 function Write-Note($message) { [Console]::Error.WriteLine("mcpls plugin: $message") }
 
 # Ends the hook, handing the agent a note when there is one.
 function Complete-Hook($note) {
     if ($note) {
-        $output = @{ hookSpecificOutput = @{ hookEventName = 'SessionStart'; additionalContext = "mcpls plugin: $note" } }
-        [Console]::Out.WriteLine(($output | ConvertTo-Json -Compress -Depth 3))
+        if ($harness -eq 'antigravity') {
+            $output = @{ injectSteps = @(@{ systemMessage = @{ systemMessage = "mcpls plugin: $note" } }) }
+        } else {
+            $output = @{ hookSpecificOutput = @{ hookEventName = 'SessionStart'; additionalContext = "mcpls plugin: $note" } }
+        }
+        [Console]::Out.WriteLine(($output | ConvertTo-Json -Compress -Depth 4))
     }
     exit 0
 }

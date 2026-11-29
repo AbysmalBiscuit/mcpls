@@ -1,6 +1,6 @@
 # mcpls plugin
 
-Registers `mcpls` as an MCP server, wires it into the harness's hook events so diagnostics reach the agent without being asked for, and installs the mcpls skills alongside them. It works in Claude Code, Codex and Grok.
+Registers `mcpls` as an MCP server, wires it into the harness's hook events so diagnostics reach the agent without being asked for, and installs the mcpls skills alongside them. It works in Claude Code, Codex, Grok and Antigravity.
 
 ## Install
 
@@ -25,6 +25,12 @@ Grok:
 ```fish
 grok plugin marketplace add AbysmalBiscuit/mcpls
 grok plugin install mcpls --trust
+```
+
+Antigravity:
+
+```fish
+agy plugin install https://github.com/AbysmalBiscuit/mcpls/tree/main/plugin
 ```
 
 Restart the session once after installing, from a new terminal if `~/.cargo/bin` was not already on your `PATH`. The first session starts before `mcpls` exists, so its MCP server fails to start and its hooks report `mcpls` as not found. Codex also asks you to trust the plugin's hooks on first load. Grok loads a plugin's hooks and MCP server only once it is trusted, which `--trust` grants.
@@ -145,5 +151,6 @@ Setting `enabled = false` disables the hook listener, so mcpls binds no socket a
 - `.mcp.json` registers the server with every harness, and `hooks/hooks.json` wires Claude Code's hooks.
 - `.codex-plugin/plugin.json` and `hooks/hooks-codex.json` register the plugin with Codex. There is deliberately no `plugin.json` at this directory's root: Codex would load one as an Agent Plugins manifest, start mcpls inside the plugin cache instead of the project, and load no hooks.
 - `.grok-plugin/plugin.json` and `hooks/hooks-grok.json` register the plugin with Grok, which would otherwise read the Claude Code manifest and run `hooks/hooks.json`. Grok reads hook context only from `PostToolUse`, so an edit's own hook returns the diagnostics it caused, and nothing is held for the next prompt.
+- `.antigravity-plugin/plugin.json`, `hooks.json` and `mcp_config.json` register the plugin with Antigravity, which reads hooks and MCP servers only from those files at the plugin root and runs each plugin hook from that root. Antigravity reads no context from `PostToolUse`, so an edit's hook only reports the file, and a `PreInvocation` hook hands the diagnostics to the next model call.
 - [`skills/mcpls`](skills/mcpls/) teaches the agent when and how to use the tools for coding work.
 - [`skills/setup-mcpls`](skills/setup-mcpls/) covers installing, configuring, and troubleshooting mcpls.
