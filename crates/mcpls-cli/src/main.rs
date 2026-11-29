@@ -3,6 +3,9 @@
 //! This binary provides an MCP server that exposes LSP capabilities as tools,
 //! enabling AI agents to access semantic code intelligence.
 
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
 use anyhow::{Context, Result};
 use clap::Parser;
 use mcpls_core::ProjectConfigTrust;
@@ -275,6 +278,18 @@ async fn emit_status(all: bool) -> ! {
     std::process::exit(0);
 }
 
+/// The directory this server serves. Antigravity starts a plugin's server in
+/// the plugin root, which it exports as `PLUGIN_ROOT`, and passes the
+/// workspace in `PWD`.
+fn served_directory(cwd: PathBuf, plugin_root: Option<&OsStr>, pwd: Option<&OsStr>) -> PathBuf {
+    match (plugin_root, pwd) {
+        (Some(plugin_root), Some(pwd)) if Path::new(plugin_root) == cwd && !pwd.is_empty() => {
+            PathBuf::from(pwd)
+        }
+        _ => cwd,
+    }
+}
+
 async fn run(args: Args) -> Result<()> {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting mcpls");
 
@@ -289,7 +304,20 @@ async fn run(args: Args) -> Result<()> {
         return Ok(());
     }
 
-    let cwd = std::env::current_dir().context("failed to read the working directory")?;
+    let current_dir = std::env::current_dir().context("failed to read the working directory")?;
+    // The working directory is resolved, while `PLUGIN_ROOT` can name it
+    // through a symlink.
+    let plugin_root =
+        std::env::var_os("PLUGIN_ROOT").and_then(|root| dunce::canonicalize(root).ok());
+    let cwd = served_directory(
+        current_dir.clone(),
+        plugin_root.as_deref().map(Path::as_os_str),
+        std::env::var_os("PWD").as_deref(),
+    );
+    if cwd != current_dir {
+        std::env::set_current_dir(&cwd)
+            .with_context(|| format!("failed to enter {}", cwd.display()))?;
+    }
     let root = mcpls_core::hooks::project_root(&cwd).unwrap_or(cwd);
     let config = load_config(&args, &root)?;
 
@@ -566,4 +594,45 @@ fn resolve_config(args: &Args, root: &std::path::Path) -> Result<mcpls_core::Res
         ProjectConfigTrust::Untrusted
     };
     mcpls_core::ServerConfig::resolve_at(trust, root).context("failed to load configuration")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_a_server_started_in_its_plugin_root_serves_the_launch_directory() {
+        assert_eq!(
+            served_directory(
+                PathBuf::from("/p/plugins/mcpls"),
+                Some(OsStr::new("/p/plugins/mcpls")),
+                Some(OsStr::new("/work")),
+            ),
+            PathBuf::from("/work"),
+        );
+        assert_eq!(
+            served_directory(
+                PathBuf::from("/work/sub"),
+                Some(OsStr::new("/p/plugins/mcpls")),
+                Some(OsStr::new("/elsewhere")),
+            ),
+            PathBuf::from("/work/sub"),
+        );
+        assert_eq!(
+            served_directory(
+                PathBuf::from("/p/plugins/mcpls"),
+                None,
+                Some(OsStr::new("/work")),
+            ),
+            PathBuf::from("/p/plugins/mcpls"),
+        );
+        assert_eq!(
+            served_directory(
+                PathBuf::from("/p/plugins/mcpls"),
+                Some(OsStr::new("/p/plugins/mcpls")),
+                None
+            ),
+            PathBuf::from("/p/plugins/mcpls"),
+        );
+    }
 }
